@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIPANTAU-RI | Dasbor Transparansi APBN Real-Time</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { background: #090d16; color: #f1f5f9; margin: 0; padding: 14px; }
+    .container { max-width: 850px; margin: auto; }
+    .header { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .saldo { font-size: 23px; font-weight: 800; color: #38bdf8; margin: 6px 0; word-break: break-all; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .box { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 12px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 15px; margin-bottom: 12px; border: 1px solid #334155; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; }
+    .tab { background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .tab.active { background: #2563eb; color: #fff; }
+    input, select { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+    .btn { padding: 9px 13px; border: none; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 12px; text-decoration: none; display: inline-block; margin-top: 8px; }
+    .btn-blue { background: #2563eb; color: #fff; width: 100%; font-size: 14px; padding: 11px; }
+    .btn-green { background: #10b981; color: #fff; }
+    .btn-red { background: #ef4444; color: #fff; margin-left: 5px; }
+    .btn-amber { background: #f59e0b; color: #000; }
+    .badge { padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:12px; color:#94a3b8;">● APBN 2026 LIVE LEDGER</span>
+      <button class="btn btn-amber" id="btnMode" onclick="toggleMode()">Mode: OTOMATIS (5d)</button>
+    </div>
+    <div class="saldo" id="saldoAPBN">Rp 3.842.700.000.000.000</div>
+    <div class="grid">
+      <div class="box">Sitaan Korupsi:<br><b style="color:#10b981;" id="totalSitaan">Rp 14.850.000.000.000</b></div>
+      <div class="box">Terkunci Escrow:<br><b style="color:#f59e0b;">Rp 850.000.000</b></div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="bukaTab('proyek', this)">Peta Proyek Desa</button>
+    <button class="tab" onclick="bukaTab('manual', this)">Kontribusi & Alokasi</button>
+    <button class="tab" onclick="bukaTab('korupsi', this)">Sitaan Korupsi</button>
+  </div>
+
+  <div id="tab-proyek">
+    <div class="card" style="padding:10px;">
+      <select id="filterProv" onchange="render()">
+        <option value="ALL">Semua Provinsi (38 Provinsi)</option>
+        <option value="Jawa Timur">Jawa Timur (Kediri, Surabaya, Malang)</option>
+        <option value="Jawa Barat">Jawa Barat (Bandung, Bogor)</option>
+        <option value="Sumatera Utara">Sumatera Utara (Deli Serdang)</option>
+        <option value="Papua Tengah">Papua Tengah (Mimika)</option>
+      </select>
+    </div>
+    <div id="listProyek"></div>
+  </div>
+
+  <div id="tab-manual" style="display:none;">
+    <div class="card">
+      <h3 style="margin-top:0;">Input Transaksi Kustom</h3>
+      <select id="tipeInput">
+        <option value="KELUAR">Alokasi Proyek Baru (Kurangi Saldo APBN)</option>
+        <option value="MASUK">Setoran Pajak / Sitaan Korupsi (Tambah Saldo)</option>
+      </select>
+      <select id="pilihProv">
+        <option value="Jawa Timur">Jawa Timur</option>
+        <option value="Jawa Barat">Jawa Barat</option>
+        <option value="Sumatera Utara">Sumatera Utara</option>
+        <option value="Papua Tengah">Papua Tengah</option>
+      </select>
+      <input type="text" id="desaInput" placeholder="Desa & Kota (Contoh: Desa Selodono, Kab. Kediri)" />
+      <input type="text" id="namaInput" placeholder="Nama Program (Contoh: Pengaspalan Jalan / Dapur MBG)" />
+      <input type="number" id="nomInput" placeholder="Nominal Rupiah (Contoh: 200000000)" />
+      <button class="btn btn-blue" onclick="tambah()">Eksekusi Transaksi</button>
+    </div>
+  </div>
+
+  <div id="tab-korupsi" style="display:none;">
+    <div class="card">
+      <h3 style="margin-top:0;">Pengembalian Aset & Denda Koruptor</h3>
+      <div id="listSitaan"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let saldo = 3842700000000000;
+  let sitaan = 14850000000000;
+  let autoMode = true;
+
+  let proyekData = [
+    { id: '1', prov: 'Jawa Timur', desa: 'Desa Selodono, Kec. Ringinrejo, Kab. Kediri', nama: 'Pengaspalan Jalan Ruas Selodono', anggaran: 200000000, lat: -7.9421, lng: 112.0185, status: 'HOLD 48 JAM', lapor: 0 },
+    { id: '2', prov: 'Jawa Timur', desa: 'Kel. Bandar Lor, Kec. Mojoroto, Kota Kediri', nama: 'Dapur Makan Bergizi Gratis (MBG)', anggaran: 450000000, lat: -7.8165, lng: 111.9992, status: 'SETTLED', lapor: 0 },
+    { id: '3', prov: 'Jawa Barat', desa: 'Desa Cibiru Wetan, Kec. Cileunyi, Kab. Bandung', nama: 'Irigasi & Ketahanan Pangan', anggaran: 320000000, lat: -6.9389, lng: 107.7253, status: 'HOLD 48 JAM', lapor: 0 },
+    { id: '4', prov: 'Sumatera Utara', desa: 'Desa Medan Estate, Kec. Percut Sei Tuan, Kab. Deli Serdang', nama: 'Renovasi SD & Sanitasi Air', anggaran: 510000000, lat: 3.6019, lng: 98.7185, status: 'SETTLED', lapor: 0 },
+    { id: '5', prov: 'Papua Tengah', desa: 'Kel. Kwamki, Kec. Mimika Baru, Kab. Mimika', nama: 'Puskesmas Pembantu & Logistik MBG', anggaran: 780000000, lat: -4.5468, lng: 136.8832, status: 'HOLD 48 JAM', lapor: 0 }
+  ];
+
+  let sitaanData = [
+    { kasus: 'Uang Pengganti Kasus Tata Niaga Timah', nilai: 8500000000000 },
+    { kasus: 'Lelang Aset Rampasan Korupsi BTS', nilai: 3200000000000 },
+    { kasus: 'Pengembalian Kerugian Dana Desa Daerah', nilai: 3150000000000 }
+  ];
+
+  const rp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+
+  function bukaTab(nama, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('tab-proyek').style.display = nama === 'proyek' ? 'block' : 'none';
+    document.getElementById('tab-manual').style.display = nama === 'manual' ? 'block' : 'none';
+    document.getElementById('tab-korupsi').style.display = nama === 'korupsi' ? 'block' : 'none';
+  }
+
+  function toggleMode() {
+    autoMode = !autoMode;
+    document.getElementById('btnMode').innerText = autoMode ? 'Mode: OTOMATIS (5d)' : 'Mode: MANUAL';
+  }
+
+  function render() {
+    const f = document.getElementById('filterProv').value;
+    const list = f === 'ALL' ? proyekData : proyekData.filter(p => p.prov === f);
+    document.getElementById('saldoAPBN').innerText = rp(saldo);
+    document.getElementById('totalSitaan').innerText = rp(sitaan);
+
+    document.getElementById('listProyek').innerHTML = list.map(p => {
+      const bg = p.status.includes('BEKU') ? '#ef4444;color:#fff' : (p.status === 'SETTLED' ? '#10b981;color:#fff' : '#f59e0b;color:#000');
+      return `
+        <div class="card">
+          <span class="badge" style="background:${bg}">${p.status}</span>
+          <h3 style="margin:8px 0 4px 0; font-size:16px;">${p.nama}</h3>
+          <div style="font-size:13px; color:#cbd5e1;">📍 <b>${p.desa}</b> (${p.prov})</div>
+          <div style="font-size:13px; margin-top:4px;">Anggaran: <b style="color:#38bdf8;">${rp(p.anggaran)}</b> • Laporan: <b>${p.lapor}</b></div>
+          <a class="btn btn-green" target="_blank" href="https://google.com{p.lat},${p.lng}">➤ Cek Lokasi (Google Maps)</a>
+          <button class="btn btn-red" onclick="lapor('${p.id}')">Lapor Kecurangan</button>
+        </div>
+      `;
+    }).join('');
+
+    document.getElementById('listSitaan').innerHTML = sitaanData.map(s => `
+      <div style="border-bottom:1px solid #334155; padding:10px 0;">
+        <div style="font-weight:600; font-size:14px;">${s.kasus}</div>
+        <div style="color:#10b981; font-weight:bold; font-size:13px;">+ ${rp(s.nilai)} (MASUK KAS NEGARA)</div>
+      </div>
+    `).join('');
+  }
+
+  function lapor(id) {
+    const bukti = prompt('Masukkan bukti lapangan (contoh: Aspal tipis / Mark-up struk):');
+    if (!bukti) return;
+    const p = proyekData.find(x => x.id === id);
+    p.lapor += 1;
+    p.status = 'DIBEKUKAN (LAPORAN WARGA)';
+    alert('Laporan diterima! Dana proyek otomatis dibekukan.');
+    render();
+  }
+
+  function tambah() {
+    const tipe = document.getElementById('tipeInput').value;
+    const prov = document.getElementById('pilihProv').value;
+    const desa = document.getElementById('desaInput').value || 'Desa Selodono, Kab. Kediri';
+    const nama = document.getElementById('namaInput').value || 'Proyek Infrastruktur Desa';
+    const nom = Number(document.getElementById('nomInput').value);
+    if (!nom) return alert('Isi nominal rupiah dulu!');
+
+    if (tipe === 'MASUK') {
+      saldo += nom;
+      sitaan += nom;
+      sitaanData.unshift({ kasus: nama + ' (' + desa + ')', nilai: nom });
+    } else {
+      saldo -= nom;
+      proyekData.unshift({ id: String(Date.now()), prov, desa, nama, anggaran: nom, lat: -7.9421, lng: 112.0185, status: 'HOLD 48 JAM', lapor: 0 });
+    }
+    document.getElementById('nomInput').value = '';
+    alert('Transaksi berhasil diproses!');
+    bukaTab('proyek', document.querySelectorAll('.tab')[0]);
+    render();
+  }
+
+  setInterval(() => {
+    if (!autoMode) return;
+    saldo -= Math.floor(15000000 + Math.random() * 85000000);
+    render();
+  }, 5000);
+
+  render();
+</script>
+</body>
+</html>
